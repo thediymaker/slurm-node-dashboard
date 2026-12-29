@@ -104,12 +104,15 @@ function adminCredentials() {
           );
           const user =
             existingUser ??
-            (await ctx.context.internalAdapter.createUser({
-              id: ADMIN_USER_ID,
-              email,
-              emailVerified: true,
-              name: "Admin",
-            }));
+            (await ctx.context.internalAdapter.createUser(
+              {
+                id: ADMIN_USER_ID,
+                email,
+                emailVerified: true,
+                name: "Admin",
+              },
+              { method: "admin-credentials" }
+            ));
 
           const session = await ctx.context.internalAdapter.createSession(
             user.id,
