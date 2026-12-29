@@ -1,58 +1,33 @@
 import { memo, useMemo } from "react";
 import { CardHoverProps, GPUResources } from "@/types/types";
 import { cn } from "@/lib/utils";
+import { parseGPUResources } from "@/utils/gpu-parse";
 import GPUResourcesDisplay from "./gpu-resource";
 
-const parseGPUResources = (gres: string, gresUsed: string): GPUResources => {
-  const resources: GPUResources = {
-    slices: { total: {}, used: {} },
-    sliceType: "NOSLICE",
-  };
+// The GRES resources grouped the way GPUResourcesDisplay shows them
+const toGPUResources = (gres: string, gresUsed: string): GPUResources => {
+  const { resources, isMIG } = parseGPUResources(gres, gresUsed);
+  const sum = (key: "total" | "used" | "shardsTotal" | "shardsUsed") =>
+    resources.reduce((total, r) => total + r[key], 0);
 
-  if (gres.includes("shard")) {
-    resources.sliceType = "SHARD";
-    const [gpuTotal, shardTotal] = [
-      gres.match(/gpu:(\w+):(\d+)/i),
-      gres.match(/shard:(\w+):(\d+)/i),
-    ];
-    const [gpuUsed, shardUsed] = [
-      gresUsed.match(/gpu:\w+:(\d+)/i),
-      gresUsed.match(/shard:\w+:(\d+)/i),
-    ];
-
-    resources.slices.total = {
-      GPU: gpuTotal ? parseInt(gpuTotal[2]) : 0,
-      SHARD: shardTotal ? parseInt(shardTotal[2]) : 0,
+  if (sum("shardsTotal") > 0) {
+    return {
+      sliceType: "SHARD",
+      slices: {
+        total: { GPU: sum("total"), SHARD: sum("shardsTotal") },
+        used: { GPU: sum("used"), SHARD: sum("shardsUsed") },
+      },
     };
-    resources.slices.used = {
-      GPU: gpuUsed ? parseInt(gpuUsed[1]) : 0,
-      SHARD: shardUsed
-        ? shardUsed[1]
-            .split(/[(,)]/)
-            .filter(Boolean)
-            .reduce((acc, usage) => acc + parseInt(usage.split("/")[0]), 0)
-        : 0,
-    };
-  } else if (gres.match(/gpu:\w+\.\w+:\d+/)) {
-    resources.sliceType = "MIG";
-    const sliceMatches = gres.match(/gpu:(\w+\.\w+):(\d+)/g) || [];
-    sliceMatches.forEach((match) => {
-      const [_, sliceType, count] = match.split(/[:]/);
-      resources.slices.total[sliceType] = parseInt(count);
-      const usedMatch = gresUsed.match(new RegExp(`gpu:${sliceType}:(\\d+)`));
-      resources.slices.used[sliceType] = usedMatch ? parseInt(usedMatch[1]) : 0;
-    });
-  } else {
-    const gpuMatch = gres.match(/gpu:(\w+):(\d+)/);
-    if (gpuMatch) {
-      const gpuType = gpuMatch[1];
-      resources.slices.total[gpuType] = parseInt(gpuMatch[2]);
-      const usedMatch = gresUsed.match(new RegExp(`gpu:${gpuType}:(\\d+)`));
-      resources.slices.used[gpuType] = usedMatch ? parseInt(usedMatch[1]) : 0;
-    }
   }
 
-  return resources;
+  const present = resources.filter((r) => r.total > 0);
+  return {
+    sliceType: isMIG ? "MIG" : "NOSLICE",
+    slices: {
+      total: Object.fromEntries(present.map((r) => [r.type, r.total])),
+      used: Object.fromEntries(present.map((r) => [r.type, r.used])),
+    },
+  };
 };
 
 interface HoverProps {
@@ -65,7 +40,7 @@ interface HoverProps {
 
 const CardHover = memo(({ nodeData, cpuLoad, stateLabel, stateClass }: HoverProps) => {
   const gpuResources = useMemo(
-    () => parseGPUResources(nodeData.gres, nodeData.gres_used),
+    () => toGPUResources(nodeData.gres, nodeData.gres_used),
     [nodeData.gres, nodeData.gres_used]
   );
   const memUsedGB = (nodeData.alloc_memory / 1024).toFixed(1);
