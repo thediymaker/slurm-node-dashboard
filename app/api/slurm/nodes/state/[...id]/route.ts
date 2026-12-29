@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import { NextResponse } from "next/server";
+import { getSession } from "@/auth";
 import { fetchSlurmData } from "@/lib/slurm-api";
 
 export async function GET(
@@ -19,10 +20,15 @@ export async function GET(
   return NextResponse.json(data);
 }
 
+// Changes the node with the dashboard's own Slurm token, so admins only
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string[] }> }
 ) {
+  if (!(await getSession().catch(() => null))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const { id } = await params;
     const body = await req.json();
