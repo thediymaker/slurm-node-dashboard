@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { GPUResources } from "@/types/types";
 import { withBasePath } from "@/lib/base-path";
+import { isMigType } from "@/utils/gpu-parse";
 
 interface GPUResourcesDisplayProps {
   gpuResources?: GPUResources;
@@ -62,10 +63,11 @@ const GPUResourcesDisplay: React.FC<GPUResourcesDisplayProps> = ({
     return gpu?.utilization ?? null;
   };
 
-  const renderGPUUsage = (sliceType: string, total: number, used: number) => {
+  // firstIndex: where this type's GPUs start in the node's GPU numbering
+  const renderGPUUsage = (sliceType: string, total: number, used: number, firstIndex = 0) => {
     const utilizations = hasPrometheusData
       ? Array.from({ length: total })
-          .map((_, i) => getGPUUtilization(i.toString()))
+          .map((_, i) => getGPUUtilization((firstIndex + i).toString()))
           .filter((val): val is number => val !== null)
       : [];
 
@@ -124,7 +126,8 @@ const GPUResourcesDisplay: React.FC<GPUResourcesDisplayProps> = ({
         {hasPrometheusData && expanded && total > 1 && (
           <div className="grid grid-cols-4 gap-2 mt-1">
             {Array.from({ length: total }).map((_, index) => {
-              const utilization = getGPUUtilization(index.toString());
+              const gpuIndex = firstIndex + index;
+              const utilization = getGPUUtilization(gpuIndex.toString());
               const isAllocated = index < used;
 
               return (
@@ -138,7 +141,7 @@ const GPUResourcesDisplay: React.FC<GPUResourcesDisplayProps> = ({
                         GPU
                       </span>
                       <span className="text-xs font-medium text-muted-foreground">
-                        {index}
+                        {gpuIndex}
                       </span>
                     </div>
                     {utilization !== null && (
@@ -164,13 +167,14 @@ const GPUResourcesDisplay: React.FC<GPUResourcesDisplayProps> = ({
     );
   };
 
+  let nextIndex = 0;
   switch (gpuResources.sliceType) {
     case "MIG":
       return (
         <div className="space-y-4">
           {Object.entries(gpuResources.slices.total).map(([sliceType, total]) =>
             renderGPUUsage(
-              `MIG ${sliceType}`,
+              isMigType(sliceType) ? `MIG ${sliceType}` : sliceType.toUpperCase(),
               total,
               gpuResources.slices.used[sliceType]
             )
@@ -195,13 +199,11 @@ const GPUResourcesDisplay: React.FC<GPUResourcesDisplayProps> = ({
     default:
       return (
         <div className="space-y-4">
-          {Object.entries(gpuResources.slices.total).map(([gpuType, total]) =>
-            renderGPUUsage(
-              gpuType.toUpperCase(),
-              total,
-              gpuResources.slices.used[gpuType]
-            )
-          )}
+          {Object.entries(gpuResources.slices.total).map(([gpuType, total]) => {
+            const firstIndex = nextIndex;
+            nextIndex += total;
+            return renderGPUUsage(gpuType.toUpperCase(), total, gpuResources.slices.used[gpuType], firstIndex);
+          })}
         </div>
       );
   }

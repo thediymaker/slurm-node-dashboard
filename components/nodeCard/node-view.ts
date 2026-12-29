@@ -96,7 +96,7 @@ export function usedGpuIndexes(gresUsed: string | undefined): Set<number> | null
   if (!gresUsed) return null;
   const found = new Set<number>();
   let sawIdx = false;
-  for (const match of gresUsed.matchAll(/gpu:[^,(]*\(IDX:([^)]*)\)/g)) {
+  for (const match of gresUsed.matchAll(/gpu:(?:\(null\):)?[^,(]*\(IDX:([^)]*)\)/g)) {
     sawIdx = true;
     for (const part of match[1].split(",")) {
       if (!part || part === "N/A") continue;

@@ -1,9 +1,12 @@
 import { GPUResource } from "@/types/types";
 
+// MIG slice types carry their profile, e.g. 1g.5gb or a100_3g.20gb
+export const isMigType = (type: string) => type.includes("g.");
+
 export const parseGPUResources = (
   gres: string | null,
   gresUsed: string
-): any => {
+): { resources: GPUResource[]; gpuUsed: number; gpuTotal: number; isMIG: boolean } => {
   const resources: GPUResource[] = [];
   let isMIG = false;
 
@@ -36,17 +39,20 @@ export const parseGPUResources = (
   const parseGRES = (gresString: string | null, isUsed: boolean) => {
     if (!gresString) return;
 
-    const regex = /(gpu|shard):([\w.]+|\(null\)):(\d+)(?:\((.*?)\))?/g;
+    // name[:type][:no_consume]:count, then (S:sockets), (IDX:gpus) or shard
+    // details. Untyped GRES has no type, or (null) in older Slurm releases.
+    const regex = /(?:^|,)\s*(gpu|shard)(?::(\(null\)|[^:,()\s]+))?(?::no_consume)?:(\d+)(?=[(,\s]|$)/g;
     let match;
     while ((match = regex.exec(gresString)) !== null) {
-      const [, type, gpuType, valueStr, shardDetails] = match;
+      const [, type, gpuType, valueStr] = match;
       const value = parseInt(valueStr, 10);
 
-      if (type === "gpu" && gpuType.includes("g.")) {
+      if (type === "gpu" && gpuType && isMigType(gpuType)) {
         isMIG = true;
       }
 
-      const resourceType = gpuType === "(null)" ? type.toUpperCase() : gpuType;
+      // Untyped GPUs and their shards share one entry
+      const resourceType = !gpuType || gpuType === "(null)" ? "GPU" : gpuType;
 
       if (type === "shard") {
         const shardTotal = value;
