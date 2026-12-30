@@ -1,12 +1,22 @@
+import { cachedRead, clearSlurmCache } from "@/lib/slurm-cache";
+
 type SlurmApiType = 'slurm' | 'slurmdb';
 
 const env = process.env;
 
 interface FetchSlurmOptions {
   type?: SlurmApiType;
+  // 0 reads straight from slurmrestd, skipping the cache
   revalidate?: number;
   method?: string;
   body?: any;
+}
+
+interface SlurmResult {
+  data?: any;
+  error?: string;
+  status?: number;
+  details?: string;
 }
 
 // Max slurmrestd requests in flight at once. slurmrestd has a connection limit
@@ -82,14 +92,34 @@ export function getSlurmApiVersion(): Promise<string> {
   return detectedVersion;
 }
 
-export async function fetchSlurmData(endpoint: string, options: FetchSlurmOptions | SlurmApiType = {}) {
+export async function fetchSlurmData(
+  endpoint: string,
+  options: FetchSlurmOptions | SlurmApiType = {}
+): Promise<SlurmResult> {
   // Handle backward compatibility or simple string usage
   const finalOptions: FetchSlurmOptions = typeof options === 'string' 
     ? { type: options } 
     : options;
 
-  const { type = 'slurm', method = 'GET', body } = finalOptions;
-  
+  const { type = 'slurm', method = 'GET', revalidate } = finalOptions;
+
+  if (method !== 'GET') {
+    try {
+      return await requestSlurm(endpoint, finalOptions);
+    } finally {
+      // Even after an error: a write that timed out may still have gone through
+      clearSlurmCache();
+    }
+  }
+  if (revalidate === 0) return requestSlurm(endpoint, finalOptions);
+  // One slurmrestd and one token per process, so the endpoint identifies the read
+  return cachedRead(`${type} ${endpoint}`, () => requestSlurm(endpoint, finalOptions));
+}
+
+async function requestSlurm(
+  endpoint: string,
+  { type = 'slurm', method = 'GET', body }: FetchSlurmOptions
+): Promise<SlurmResult> {
   const protocol = env.SLURM_PROTOCOL || 'http';
   const port = env.SLURM_SERVER_PORT || '6820';
   

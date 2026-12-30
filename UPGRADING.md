@@ -83,6 +83,7 @@ The metrics page's CPU efficiency needs slurm-history-ingestor 1.1, which record
 | `GPU_CAPTURE_INTERVAL_SECONDS` | `60` | `0` turns built-in GPU capture off |
 | `DATABASE_POOL_MAX` | `10` | Maximum database connections per dashboard process |
 | `DATABASE_CONNECT_TIMEOUT_MS` | `5000` | How long to wait for a database connection before treating it as unreachable |
+| `SLURM_CACHE_SECONDS` | `5` | From 3.2: seconds a slurmrestd response is reused for all viewers of one dashboard process. `0` asks slurmrestd every time |
 | `EVENT_LOG` | off | `stdout` or a file path: JSON lines of node state changes and node and cluster metrics, for Telegraf, Vector and similar |
 | `EVENT_LOG_INTERVAL_SECONDS` | `60` | How often the event log writes metrics (at least 10) |
 | `EVENT_LOG_METRICS` | `true` | `false` writes only node state changes |
